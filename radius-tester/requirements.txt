@@ -1,0 +1,10 @@
+# Core library + CLI: NO third-party dependencies required (stdlib only).
+#
+# The web dashboard needs FastAPI + an ASGI server:
+fastapi>=0.110
+uvicorn[standard]>=0.29
+
+# Optional: pyrad can be used as an alternative packet/dictionary backend.
+# The tool does NOT require it (raw-socket crafting is built in), but installing
+# it makes the FreeRADIUS dictionaries on your system easy to point at.
+# pyrad>=2.4

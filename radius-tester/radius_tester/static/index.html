@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>RADIUS Protocol Tester & AAA Simulator</title>
+<style>
+  :root{
+    --bg:#0e1116; --panel:#161b22; --panel2:#1c232c; --border:#2b333d;
+    --text:#e6edf3; --muted:#8b949e; --accent:#2f81f7; --accent2:#1f6feb;
+    --ok:#3fb950; --bad:#f85149; --warn:#d29922; --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;}
+  header{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:14px;background:var(--panel);position:sticky;top:0;z-index:10;flex-wrap:wrap}
+  header h1{font-size:16px;margin:0;font-weight:600}
+  header .sub{color:var(--muted);font-size:12px}
+  .layout{display:flex;min-height:calc(100vh - 53px)}
+  .sidebar{width:210px;border-right:1px solid var(--border);background:var(--panel);padding:10px 0;flex-shrink:0}
+  .sidebar button{display:block;width:100%;text-align:left;padding:9px 18px;background:none;border:0;color:var(--muted);cursor:pointer;font-size:13px;border-left:3px solid transparent}
+  .sidebar button:hover{color:var(--text);background:var(--panel2)}
+  .sidebar button.active{color:var(--text);border-left-color:var(--accent);background:var(--panel2)}
+  .sidebar .group{padding:10px 18px 4px;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#596069}
+  main{flex:1;padding:20px;max-width:1150px;overflow:auto}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:18px;margin-bottom:18px}
+  .card h2{margin:0 0 4px;font-size:15px}
+  .card p.desc{margin:0 0 14px;color:var(--muted);font-size:13px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+  label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+  input,select{width:100%;padding:7px 9px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:13px;font-family:inherit}
+  input:focus,select:focus{outline:none;border-color:var(--accent)}
+  .checkbox{display:flex;align-items:center;gap:7px;margin-top:22px}
+  .checkbox input{width:auto}
+  .btn{background:var(--accent2);color:#fff;border:0;padding:9px 18px;border-radius:6px;cursor:pointer;font-size:13px;font-weight:500;margin-top:14px}
+  .btn:hover{background:var(--accent)}
+  .btn.sec{background:var(--panel2);border:1px solid var(--border)}
+  .btn.danger{background:#8b2c2c}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .attr-row{display:flex;gap:8px;margin-bottom:8px;align-items:center}
+  .attr-row input,.attr-row select{flex:1}
+  .attr-row button{background:#8b2c2c;border:0;color:#fff;border-radius:6px;padding:7px 11px;cursor:pointer}
+  .small{font-size:12px;color:var(--muted)}
+  .result{margin-top:16px}
+  .verdict{padding:12px 14px;border-radius:7px;margin-bottom:12px;font-size:13px;border:1px solid}
+  .verdict.ok{background:rgba(63,185,80,.1);border-color:var(--ok);color:#8ce99a}
+  .verdict.bad{background:rgba(248,81,73,.1);border-color:var(--bad);color:#ffa198}
+  .pill{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600;margin-right:6px}
+  .pill.ok{background:var(--ok);color:#06240d}
+  .pill.bad{background:var(--bad);color:#2d0705}
+  pre{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:12px;overflow:auto;font-family:var(--mono);font-size:12px;margin:0}
+  .exchange{border:1px solid var(--border);border-radius:7px;margin-bottom:12px;overflow:hidden}
+  .exchange>summary{padding:10px 14px;cursor:pointer;background:var(--panel2);font-size:13px;list-style:none;display:flex;gap:10px;align-items:center}
+  .exchange>summary::-webkit-details-marker{display:none}
+  .exchange .body{padding:14px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:900px){.exchange .body{grid-template-columns:1fr}}
+  .pktbox h4{margin:0 0 8px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  table.avp{width:100%;border-collapse:collapse;font-size:12px;font-family:var(--mono)}
+  table.avp td{padding:3px 6px;border-bottom:1px solid var(--border);vertical-align:top}
+  table.avp td.t{color:var(--accent);width:40px}
+  table.avp td.n{color:var(--muted);white-space:nowrap}
+  table.avp td.v{color:var(--text);word-break:break-all}
+  .dim{color:var(--muted)}
+  .statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:10px;margin-top:10px}
+  .stat{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px;text-align:center}
+  .stat .num{font-size:18px;font-weight:600}
+  .stat .lbl{font-size:11px;color:var(--muted);text-transform:uppercase}
+  .spinner{display:inline-block;width:14px;height:14px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .mockbar{display:flex;align-items:center;gap:10px;margin-left:auto;font-size:12px}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--bad)}
+  .dot.on{background:var(--ok)}
+  a.dl{color:var(--accent);font-size:12px;cursor:pointer}
+</style>
+</head>
+<body>
+<header>
+  <h1>🛡️ RADIUS Protocol Tester <span class="sub">& AAA Simulator</span></h1>
+  <div class="mockbar">
+    <span class="dot" id="mockDot"></span>
+    <span id="mockLabel" class="small">mock server: off</span>
+    <button class="btn sec" style="margin:0;padding:5px 10px" onclick="toggleMock()">toggle mock</button>
+  </div>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="nav"></nav>
+  <main id="main"></main>
+</div>
+
+<script>
+const API = (p,b)=>fetch('/api/'+p,{method:b?'POST':'GET',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined}).then(r=>r.json());
+let META={};
+const $=id=>document.getElementById(id);
+
+const PANELS=[
+  {g:'AAA Flows'},
+  {id:'auth',t:'Authentication',d:'Access-Request with PAP / CHAP / MS-CHAPv1 / MS-CHAPv2 / EAP-MD5. Handles multi-round Access-Challenge (MFA/OTP).'},
+  {id:'accounting',t:'Accounting',d:'Session lifecycle: Accounting-Request Start → Interim-Update → Stop (RFC 2866).'},
+  {id:'dynauthz',t:'CoA / Disconnect',d:'Dynamic authorization (RFC 5176): CoA-Request & Disconnect-Request to port 3799.'},
+  {g:'Security & Stress'},
+  {id:'blastradius',t:'BlastRADIUS check',d:'CVE-2024-3596: sends Access-Request with and without Message-Authenticator to verify RFC-compliant enforcement.'},
+  {id:'secret-test',t:'Shared-secret mismatch',d:'Probe server behaviour with a deliberately wrong shared secret.'},
+  {id:'retrans',t:'Retransmission / replay',d:'Resend an identical packet (same Identifier + Authenticator) to test the duplicate cache.'},
+  {id:'fuzz',t:'Malformed / fuzzing',d:'Send malformed packets: bad lengths, bad authenticators, unknown AVPs, oversized payloads, truncation, garbage.'},
+  {id:'load',t:'Load / flood',d:'Concurrent Access-Requests with optional QPS cap; reports latency min/avg/p95/p99/max and loss.'},
+];
+
+function buildNav(){
+  const nav=$('nav'); nav.innerHTML='';
+  PANELS.forEach(p=>{
+    if(p.g){const d=document.createElement('div');d.className='group';d.textContent=p.g;nav.appendChild(d);return;}
+    const b=document.createElement('button');b.textContent=p.t;b.dataset.id=p.id;
+    b.onclick=()=>show(p.id);nav.appendChild(b);
+  });
+}
+
+function targetFields(acct){
+  return `<div class="grid">
+    <div><label>Host / IP</label><input id="f_host" value="127.0.0.1"></div>
+    <div><label>${acct?'Acct port':'Auth port'}</label><input id="f_port" type="number" value="${acct?1813:1812}"></div>
+    <div><label>Shared secret</label><input id="f_secret" value="testing123"></div>
+    <div><label>Timeout (s)</label><input id="f_timeout" type="number" step="0.5" value="3"></div>
+    <div><label>Retries</label><input id="f_retries" type="number" value="2"></div>
+    <div><label>Dictionary file (optional)</label><input id="f_dict" placeholder="/path/to/dictionary"></div>
+  </div>`;
+}
+function readTarget(){
+  return {host:$('f_host').value,port:+$('f_port').value,secret:$('f_secret').value,
+    timeout:+$('f_timeout').value,retries:+$('f_retries').value,
+    dictionary_path:$('f_dict')?.value||null,capture_pcap:true};
+}
+
+function attrEditor(){
+  return `<label style="margin-top:14px">Attributes / VSAs</label>
+    <div id="attrs"></div>
+    <button class="btn sec" style="margin-top:0;padding:6px 12px" onclick="addAttr()">+ attribute</button>`;
+}
+function addAttr(name='',value='',vendor='',type=''){
+  const wrap=$('attrs'); const row=document.createElement('div'); row.className='attr-row';
+  const opts=META.attributes.map(a=>`<option ${a===name?'selected':''}>${a}</option>`).join('');
+  const vends=Object.keys(META.vendors||{}).map(v=>`<option ${v===vendor?'selected':''}>${v}</option>`).join('');
+  row.innerHTML=`<select class="a-name"><option value="">— standard AVP —</option>${opts}</select>
+    <select class="a-vendor"><option value="">— VSA vendor —</option>${vends}</select>
+    <input class="a-type" placeholder="vendor type#" style="max-width:110px" value="${type}">
+    <input class="a-val" placeholder="value" value="${value}">
+    <button onclick="this.parentNode.remove()">✕</button>`;
+  wrap.appendChild(row);
+}
+function readAttrs(){
+  return [...document.querySelectorAll('.attr-row')].map(r=>{
+    const name=r.querySelector('.a-name').value, vendor=r.querySelector('.a-vendor').value;
+    const type=r.querySelector('.a-type').value, value=r.querySelector('.a-val').value;
+    if(vendor) return {vendor,type:type?parseInt(type):null,value};
+    if(name) return {name,value};
+    return null;
+  }).filter(Boolean);
+}
+
+function card(title,desc,inner){
+  return `<div class="card"><h2>${title}</h2><p class="desc">${desc}</p>${inner}</div><div id="result" class="result"></div>`;
+}
+
+function show(id){
+  [...document.querySelectorAll('.sidebar button')].forEach(b=>b.classList.toggle('active',b.dataset.id===id));
+  const p=PANELS.find(x=>x.id===id); const m=$('main');
+  const forms={
+    auth:()=>card(p.t,p.d, targetFields()+`<div class="grid" style="margin-top:12px">
+        <div><label>Username</label><input id="f_user" value="alice"></div>
+        <div><label>Password / OTP</label><input id="f_pass" value="password"></div>
+        <div><label>Method</label><select id="f_method">${META.methods.map(x=>`<option>${x}</option>`).join('')}</select></div>
+        <div class="checkbox"><input type="checkbox" id="f_ma" checked><label style="margin:0">Add Message-Authenticator</label></div>
+      </div>`+attrEditor()+`<button class="btn" onclick="run('auth',{username:f_user.value,password:f_pass.value,method:f_method.value,add_message_authenticator:f_ma.checked,attributes:readAttrs()})">Send Access-Request</button>`),
+    accounting:()=>card(p.t,p.d, targetFields(true)+`<div class="grid" style="margin-top:12px">
+        <div><label>Username</label><input id="f_user" value="alice"></div>
+        <div><label>Acct-Session-Id</label><input id="f_sid" placeholder="auto"></div>
+        <div><label>Interim-Updates</label><input id="f_interims" type="number" value="2"></div>
+      </div>`+attrEditor()+`<button class="btn" onclick="run('accounting',{username:f_user.value,session_id:f_sid.value||null,interims:+f_interims.value,attributes:readAttrs()})">Run session (Start/Interim/Stop)</button>`),
+    dynauthz:()=>card(p.t,p.d, targetFields()+`<div class="grid" style="margin-top:12px">
+        <div><label>Type</label><select id="f_kind"><option value="coa">CoA-Request (43)</option><option value="disconnect">Disconnect-Request (40)</option></select></div>
+        <div><label>CoA/Disconnect port</label><input id="f_coaport" type="number" value="3799"></div>
+      </div>`+attrEditor()+`<button class="btn" onclick="run('dynauthz',{kind:f_kind.value,coa_port:+f_coaport.value,attributes:readAttrs()})">Send</button>`),
+    blastradius:()=>card(p.t,p.d, targetFields()+`<div class="grid" style="margin-top:12px">
+        <div><label>Username</label><input id="f_user" value="alice"></div>
+        <div><label>Password</label><input id="f_pass" value="password"></div>
+      </div><button class="btn" onclick="run('blastradius',{username:f_user.value,password:f_pass.value})">Run CVE-2024-3596 check</button>`),
+    'secret-test':()=>card(p.t,p.d, targetFields()+`<div class="grid" style="margin-top:12px">
+        <div><label>Username</label><input id="f_user" value="alice"></div>
+        <div><label>Password</label><input id="f_pass" value="password"></div>
+        <div><label>Wrong secret to use</label><input id="f_wrong" value="wrong-secret"></div>
+      </div><button class="btn" onclick="run('secret-test',{username:f_user.value,password:f_pass.value,wrong_secret:f_wrong.value})">Test wrong secret</button>`),
+    retrans:()=>card(p.t,p.d, targetFields()+`<div class="grid" style="margin-top:12px">
+        <div><label>Username</label><input id="f_user" value="alice"></div>
+        <div><label>Password</label><input id="f_pass" value="password"></div>
+        <div><label>Identifier (0-255)</label><input id="f_id" type="number" value="42"></div>
+        <div><label>Duplicates</label><input id="f_dup" type="number" value="3"></div>
+      </div><button class="btn" onclick="run('retrans',{username:f_user.value,password:f_pass.value,identifier:+f_id.value,duplicates:+f_dup.value})">Replay identical packet</button>`),
+    fuzz:()=>card(p.t,p.d, targetFields()+`<label style="margin-top:12px">Cases</label>
+      <div id="fuzzcases" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">${META.fuzz_cases.map(c=>`<label class="checkbox" style="margin:0"><input type="checkbox" class="fc" value="${c}" checked> ${c}</label>`).join('')}</div>
+      <div class="grid" style="margin-top:12px"><div><label>Iterations</label><input id="f_iter" type="number" value="1"></div><div><label>Seed (optional)</label><input id="f_seed" type="number"></div></div>
+      <button class="btn" onclick="run('fuzz',{cases:[...document.querySelectorAll('.fc:checked')].map(x=>x.value),iterations:+f_iter.value,seed:f_seed.value?+f_seed.value:null})">Send malformed packets</button>`),
+    load:()=>card(p.t,p.d, targetFields()+`<div class="grid" style="margin-top:12px">
+        <div><label>Username</label><input id="f_user" value="alice"></div>
+        <div><label>Password</label><input id="f_pass" value="password"></div>
+        <div><label>Total requests</label><input id="f_total" type="number" value="200"></div>
+        <div><label>Concurrency</label><input id="f_conc" type="number" value="20"></div>
+        <div><label>QPS cap (optional)</label><input id="f_qps" type="number" placeholder="unlimited"></div>
+      </div><button class="btn" onclick="run('load',{username:f_user.value,password:f_pass.value,total:+f_total.value,concurrency:+f_conc.value,qps:f_qps.value?+f_qps.value:null})">Start flood</button>`),
+  };
+  m.innerHTML=forms[id]();
+  if(document.getElementById('attrs')) addAttr();
+}
+
+async function run(endpoint,payload){
+  const res=$('result'); res.innerHTML='<div class="card"><span class="spinner"></span> running…</div>';
+  const body=Object.assign(readTarget(),payload);
+  try{
+    const data=await API(endpoint,body);
+    render(data);
+  }catch(e){ res.innerHTML=`<div class="card"><div class="verdict bad">request failed: ${e}</div></div>`; }
+}
+
+function render(d){
+  const res=$('result');
+  const cls=d.ok?'ok':'bad';
+  let html=`<div class="card"><div class="verdict ${cls}"><span class="pill ${cls}">${d.ok?'PASS':'NOTE/FAIL'}</span>${d.summary}</div>`;
+  if(d.detail && Object.keys(d.detail).length){
+    if(d.detail.latency && Object.keys(d.detail.latency).length){
+      const L=d.detail.latency;
+      html+=`<div class="statgrid">`+
+        [['sent',d.detail.sent],['recv',d.detail.received],['loss',d.detail.loss+' ('+d.detail.loss_pct+'%)'],
+         ['accept',d.detail.accepts],['reject',d.detail.rejects],['qps',d.detail.achieved_qps],
+         ['min',L.min_ms+'ms'],['avg',L.avg_ms+'ms'],['p95',L.p95_ms+'ms'],['p99',L.p99_ms+'ms'],['max',L.max_ms+'ms']]
+        .map(([k,v])=>`<div class="stat"><div class="num">${v}</div><div class="lbl">${k}</div></div>`).join('')+`</div>`;
+    } else {
+      html+=`<pre>${JSON.stringify(d.detail,null,2)}</pre>`;
+    }
+  }
+  if(d.pcap_base64){
+    html+=`<div style="margin-top:12px"><a class="dl" onclick="dlPcap('${d.pcap_base64}')">⬇ download capture.pcap (${d.pcap_packets} pkts)</a>
+      &nbsp;·&nbsp; <a class="dl" onclick='dlJson(${JSON.stringify(JSON.stringify(d))})'>⬇ export profile.json</a></div>`;
+  }
+  html+=`</div>`;
+
+  (d.exchanges||[]).forEach((ex,i)=>{
+    const code=ex.response?ex.response.code_name:(ex.timed_out?'TIMEOUT':'no reply');
+    const vcls=ex.response?'ok':'bad';
+    html+=`<details class="exchange" ${i===0?'open':''}><summary>
+      <span class="pill ${vcls}">#${i+1}</span>
+      <span>${ex.request?ex.request.code_name:'raw'} → ${code}</span>
+      ${ex.fuzz_case?`<span class="dim">[${ex.fuzz_case}]</span>`:''}
+      ${ex.rtt_ms!=null?`<span class="dim">${ex.rtt_ms} ms</span>`:''}
+      ${ex.attempts>1?`<span class="dim">${ex.attempts} attempts</span>`:''}
+      <span class="dim" style="margin-left:auto">${ex.src} → ${ex.dst}</span>
+    </summary><div class="body">
+      <div class="pktbox"><h4>Request</h4>${pktView(ex.request)}<h4 style="margin-top:12px">Hex</h4><pre>${ex.request_hexdump||''}</pre></div>
+      <div class="pktbox"><h4>Response ${ex.response_verified===false?'<span class="dim">(auth INVALID)</span>':ex.response_verified?'<span class="dim">(auth ok)</span>':''}</h4>${ex.response?pktView(ex.response):'<span class="dim">— none —</span>'}<h4 style="margin-top:12px">Hex</h4><pre>${ex.response_hexdump||''}</pre></div>
+    </div></details>`;
+  });
+  res.innerHTML=html;
+}
+
+function pktView(p){
+  if(!p) return '<span class="dim">—</span>';
+  let rows=`<table class="avp">`;
+  rows+=`<tr><td class="t">—</td><td class="n">Code</td><td class="v">${p.code_name} (${p.code})</td></tr>`;
+  rows+=`<tr><td class="t">—</td><td class="n">Identifier</td><td class="v">${p.identifier}</td></tr>`;
+  rows+=`<tr><td class="t">—</td><td class="n">Authenticator</td><td class="v">${p.authenticator}</td></tr>`;
+  (p.attributes||[]).forEach(a=>{
+    if(a.type===26){
+      rows+=`<tr><td class="t">26</td><td class="n">${a.vendor_name}·${a.attr_name}</td><td class="v">${a.value}</td></tr>`;
+    }else{
+      rows+=`<tr><td class="t">${a.type}</td><td class="n">${a.name}</td><td class="v">${a.value}</td></tr>`;
+    }
+  });
+  return rows+`</table>`;
+}
+
+function dlPcap(b64){
+  const bin=atob(b64); const arr=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
+  dl(new Blob([arr],{type:'application/vnd.tcpdump.pcap'}),'capture.pcap');
+}
+function dlJson(s){ dl(new Blob([s],{type:'application/json'}),'profile.json'); }
+function dl(blob,name){ const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;a.click();URL.revokeObjectURL(u); }
+
+async function refreshMock(){
+  const s=await API('mock/status');
+  $('mockDot').classList.toggle('on',s.running);
+  $('mockLabel').textContent='mock server: '+(s.running?('on '+JSON.stringify(s.stats)):'off');
+}
+async function toggleMock(){
+  const s=await API('mock/status');
+  if(s.running){ await API('mock/stop',true); }
+  else{ await API('mock/start',{host:'127.0.0.1',secret:$('f_secret')?.value||'testing123'}); }
+  refreshMock();
+}
+
+(async function init(){
+  META=await API('meta');
+  buildNav(); show('auth'); refreshMock(); setInterval(refreshMock,4000);
+})();
+</script>
+</body>
+</html>

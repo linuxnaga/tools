@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "radius-tester"
+version = "1.0.0"
+description = "RADIUS Protocol Tester & AAA Simulator - authentication, accounting, CoA/Disconnect, and security/stress testing for RADIUS servers"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "RADIUS Tester" }]
+keywords = ["radius", "aaa", "freeradius", "security", "pentest", "blastradius"]
+
+dependencies = []
+
+[project.optional-dependencies]
+web = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
+
+[project.scripts]
+radius-tester = "radius_tester.cli:main"
+
+[tool.setuptools]
+packages = ["radius_tester"]
+
+[tool.setuptools.package-data]
+radius_tester = ["static/*.html"]
