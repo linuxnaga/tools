@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nginx Config Viewer, Visualizer &amp; Route Simulator</title>
+<style>
+/*__TAILWIND__*/
+</style>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .mono, textarea.mono, .code-view, .code-view * { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+  .scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
+  .scroll-thin::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+  .scroll-thin::-webkit-scrollbar-track { background: transparent; }
+  /* code view */
+  .code-view { font-size: 12.5px; line-height: 1.55; }
+  .crow { display: flex; white-space: pre; cursor: pointer; }
+  .crow:hover { background: rgba(148,163,184,.08); }
+  .crow.sel { background: rgba(56,189,248,.16); }
+  .crow.hit { background: rgba(34,197,94,.18); }
+  .crow.lint-error .ln { color: #f87171; }
+  .crow.lint-warning .ln { color: #fbbf24; }
+  .crow .ln { width: 3.5rem; flex: none; text-align: right; padding-right: .75rem; color: #475569; user-select: none; }
+  .crow .cd { flex: 1; padding-right: 1rem; }
+  .incl { border-left: 3px solid #a78bfa; margin-left: 3.5rem; background: rgba(167,139,250,.06); }
+  .incl-h { color: #c4b5fd; font-size: 11px; padding: 2px 8px; background: rgba(167,139,250,.14); }
+  .t-com { color: #64748b; font-style: italic; }
+  .t-dir { color: #7dd3fc; border-bottom: 1px dotted rgba(125,211,252,.35); }
+  .t-blk { color: #f472b6; font-weight: 600; border-bottom: 1px dotted rgba(244,114,182,.35); }
+  .t-var { color: #fbbf24; }
+  .t-str { color: #86efac; }
+  .t-num { color: #fda4af; }
+  .t-op  { color: #c084fc; font-weight: 600; }
+  .t-brc { color: #94a3b8; }
+  .t-inc { color: #a78bfa; text-decoration: underline dotted; }
+  .inc-tog { color: #a78bfa; font-size: 10px; margin-left: 8px; padding: 0 5px; border: 1px solid #6d28d9; border-radius: 4px; }
+  /* tooltip */
+  #tip { position: fixed; z-index: 60; max-width: 380px; pointer-events: none; display: none; }
+  /* tree */
+  .tnode { cursor: pointer; border-radius: 4px; padding: 1px 4px; }
+  .tnode:hover { background: rgba(148,163,184,.12); }
+  .tnode.sel { background: rgba(56,189,248,.22); }
+  .tnode.match { outline: 1px solid #facc15; background: rgba(250,204,21,.12); }
+  details > summary { list-style: none; }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary .caret { display: inline-block; transition: transform .12s; width: 12px; color: #64748b; }
+  details[open] > summary .caret { transform: rotate(90deg); }
+  /* topology svg */
+  .topo-node rect { stroke-width: 1.5; transition: opacity .15s; }
+  .topo-node { cursor: pointer; }
+  .topo-node:hover rect.box { stroke: #e2e8f0; }
+  .topo-node.sel rect.box { stroke: #38bdf8; stroke-width: 3; }
+  .topo-node.hl rect.box { stroke: #22c55e; stroke-width: 3; }
+  .topo-edge { fill: none; stroke: #475569; stroke-width: 1.4; opacity: .75; transition: opacity .15s; }
+  .topo-edge.hl { stroke: #22c55e; stroke-width: 3; opacity: 1; }
+  .topo-edge.hov { stroke: #38bdf8; stroke-width: 2.2; opacity: 1; }
+  .dim { opacity: .18; }
+  .tabbtn.active { background: #0f172a; color: #e2e8f0; border-color: #334155; border-bottom-color: #0f172a; }
+  .sev-error { background: #7f1d1d; color: #fecaca; border: 1px solid #b91c1c; }
+  .sev-warning { background: #78350f; color: #fde68a; border: 1px solid #b45309; }
+  .sev-info { background: #1e3a8a; color: #bfdbfe; border: 1px solid #1d4ed8; }
+  .step-ok { border-left-color: #22c55e; }
+  .step-info { border-left-color: #38bdf8; }
+  .step-warn { border-left-color: #f59e0b; }
+  .step-err { border-left-color: #ef4444; }
+  .step-jump { border-left-color: #a78bfa; }
+</style>
+</head>
+<body class="h-full bg-slate-950 text-slate-200 text-sm">
+<div id="app" class="h-full flex flex-col">
+  <!-- Header -->
+  <header class="flex items-center gap-3 px-4 py-2 border-b border-slate-800 bg-slate-900">
+    <div class="flex items-center gap-2 shrink-0">
+      <div class="w-8 h-8 rounded bg-emerald-600 flex items-center justify-center font-bold text-white">N</div>
+      <div>
+        <div class="font-semibold text-slate-100 leading-tight">Nginx Config Viewer</div>
+        <div class="text-[11px] text-slate-400 leading-tight">Visualizer · Route Simulator · Linter</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 ml-4">
+      <label class="text-xs text-slate-400" for="presetSel">Preset</label>
+      <select id="presetSel" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-sm"></select>
+    </div>
+    <div class="relative flex-1 max-w-xl ml-auto">
+      <input id="search" type="search" autocomplete="off" placeholder="Search: proxy_pass · port:443 · server:api.example.com · upstream:10.0.1.5 · $host · dir:add_header"
+        class="w-full bg-slate-800 border border-slate-700 rounded px-3 py-1.5 text-sm placeholder-slate-500 focus:outline-none focus:border-sky-500">
+      <div id="searchResults" class="hidden absolute right-0 left-0 top-full mt-1 z-40 max-h-96 overflow-auto scroll-thin bg-slate-900 border border-slate-700 rounded shadow-2xl"></div>
+    </div>
+    <button id="btnToggleSide" class="text-xs px-2 py-1 rounded bg-slate-800 border border-slate-700 hover:bg-slate-700 shrink-0" title="Show or hide the files and editor panel">◧ Editor</button>
+    <div id="statusPill" class="text-xs px-2 py-1 rounded bg-slate-800 border border-slate-700 shrink-0">—</div>
+  </header>
+
+  <div class="flex-1 flex min-h-0">
+    <!-- Left: files + editor -->
+    <aside id="sidePanel" class="w-[360px] shrink-0 flex flex-col border-r border-slate-800 bg-slate-900/60 min-h-0">
+      <div class="px-3 pt-3 pb-2 flex items-center gap-2">
+        <div class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Files</div>
+        <div class="ml-auto flex gap-1 whitespace-nowrap text-[11px]">
+          <button id="btnNewFile" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700" title="Add an empty snippet file">+ New</button>
+          <label class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 cursor-pointer" title="Upload one or more .conf files">
+            Upload<input id="fileUpload" type="file" multiple accept=".conf,.txt,text/plain,*" class="hidden">
+          </label>
+          <button id="btnRename" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700" title="Rename the selected file">Rename</button>
+          <button id="btnMain" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700" title="Make the selected file the entry point (nginx.conf)">Set main</button>
+          <button id="btnDelete" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-red-900 border border-slate-700" title="Delete the selected file">Del</button>
+        </div>
+      </div>
+      <div id="fileList" class="px-2 space-y-0.5 max-h-48 overflow-auto scroll-thin"></div>
+      <div class="px-3 pt-3 pb-1 flex items-center text-xs text-slate-400">
+        <span>Editing: <span id="editingName" class="mono text-slate-200"></span></span>
+        <span class="ml-auto">Paste, type, or drop a file</span>
+      </div>
+      <div class="flex-1 min-h-0 px-2 pb-2">
+        <textarea id="editor" spellcheck="false" class="mono w-full h-full resize-none bg-slate-950 border border-slate-800 rounded p-2 text-[12px] leading-[1.5] text-slate-200 focus:outline-none focus:border-sky-600 scroll-thin"></textarea>
+      </div>
+      <div id="parseErrors" class="px-3 pb-2 text-xs text-red-300 space-y-0.5 max-h-28 overflow-auto scroll-thin"></div>
+    </aside>
+
+    <!-- Main -->
+    <main class="flex-1 flex flex-col min-w-0 min-h-0">
+      <nav class="flex gap-1 px-3 pt-2 border-b border-slate-800 bg-slate-900/40">
+        <button class="tabbtn active px-3 py-1.5 text-sm rounded-t border border-transparent text-slate-400 hover:text-slate-200" data-tab="topology">Topology</button>
+        <button class="tabbtn px-3 py-1.5 text-sm rounded-t border border-transparent text-slate-400 hover:text-slate-200" data-tab="explorer">Explorer</button>
+        <button class="tabbtn px-3 py-1.5 text-sm rounded-t border border-transparent text-slate-400 hover:text-slate-200" data-tab="simulator">Route Simulator</button>
+        <button class="tabbtn px-3 py-1.5 text-sm rounded-t border border-transparent text-slate-400 hover:text-slate-200" data-tab="linter">Linter <span id="lintBadge" class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-slate-700">0</span></button>
+        <button class="tabbtn px-3 py-1.5 text-sm rounded-t border border-transparent text-slate-400 hover:text-slate-200" data-tab="export">Export</button>
+      </nav>
+
+      <!-- Topology -->
+      <section id="tab-topology" class="tab flex-1 flex min-h-0">
+        <div class="flex-1 flex flex-col min-w-0">
+          <div class="flex items-center gap-3 px-4 py-2 text-xs text-slate-400 border-b border-slate-800">
+            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-emerald-900 border border-emerald-500 inline-block"></span>Listener</span>
+            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-sky-900 border border-sky-500 inline-block"></span>server</span>
+            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-slate-800 border border-slate-500 inline-block"></span>location</span>
+            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-violet-900 border border-violet-500 inline-block"></span>upstream</span>
+            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-amber-900 border border-amber-500 inline-block"></span>filesystem</span>
+            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-rose-900 border border-rose-500 inline-block"></span>return / redirect</span>
+            <label class="ml-auto flex items-center gap-1"><input id="topoFit" type="checkbox" checked> fit width</label>
+            <button id="btnFit" class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 hover:bg-slate-700">Clear highlight</button>
+          </div>
+          <div id="topoWrap" class="flex-1 overflow-auto scroll-thin bg-slate-950"><svg id="topo" style="display:block"></svg></div>
+        </div>
+        <div id="topoInspector" class="w-[360px] shrink-0 border-l border-slate-800 overflow-auto scroll-thin p-3"></div>
+      </section>
+
+      <!-- Explorer -->
+      <section id="tab-explorer" class="tab hidden flex-1 flex min-h-0">
+        <div class="w-[280px] shrink-0 border-r border-slate-800 flex flex-col min-h-0">
+          <div class="flex items-center gap-2 px-3 py-2 border-b border-slate-800 text-xs">
+            <span class="uppercase tracking-wider text-slate-400 font-semibold">Block tree</span>
+            <label class="ml-auto flex items-center gap-1 text-slate-400"><input id="treeShowDirs" type="checkbox" checked> directives</label>
+          </div>
+          <div id="tree" class="flex-1 overflow-auto scroll-thin p-2 mono text-[12px] whitespace-nowrap"></div>
+        </div>
+        <div class="flex-1 flex flex-col min-w-0">
+          <div class="flex items-center gap-2 px-3 py-2 border-b border-slate-800 text-xs">
+            <span class="uppercase tracking-wider text-slate-400 font-semibold">Source</span>
+            <select id="codeFileSel" class="bg-slate-800 border border-slate-700 rounded px-2 py-0.5"></select>
+            <button id="btnExpandAll" class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 hover:bg-slate-700">Inline all includes</button>
+            <button id="btnCollapseAll" class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 hover:bg-slate-700">Collapse includes</button>
+            <span class="ml-auto text-slate-500 truncate" title="Hover a directive for docs, click a line to inspect it">ⓘ hover = docs · click = inspect</span>
+          </div>
+          <div id="code" class="code-view flex-1 overflow-auto scroll-thin py-2"></div>
+        </div>
+        <div id="inspector" class="w-[380px] shrink-0 border-l border-slate-800 overflow-auto scroll-thin p-3"></div>
+      </section>
+
+      <!-- Simulator -->
+      <section id="tab-simulator" class="tab hidden flex-1 flex min-h-0">
+        <div class="w-[420px] shrink-0 border-r border-slate-800 overflow-auto scroll-thin p-4 space-y-3">
+          <div>
+            <label class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Request</label>
+            <div class="flex gap-2 mt-1">
+              <select id="simMethod" class="bg-slate-800 border border-slate-700 rounded px-2 py-1.5 mono">
+                <option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option><option>OPTIONS</option>
+              </select>
+              <input id="simUrl" class="flex-1 mono bg-slate-800 border border-slate-700 rounded px-2 py-1.5 focus:outline-none focus:border-sky-500" value="https://api.example.com/v1/users/42/profile?debug=1">
+            </div>
+          </div>
+          <div>
+            <div class="text-xs text-slate-400 mb-1">Sample requests for this preset</div>
+            <div id="simSamples" class="flex flex-wrap gap-1"></div>
+          </div>
+          <div>
+            <label class="text-xs text-slate-400" for="simHeaders">Request headers (Name: value per line)</label>
+            <textarea id="simHeaders" rows="4" spellcheck="false" class="mono mt-1 w-full bg-slate-800 border border-slate-700 rounded p-2 text-[12px]">User-Agent: curl/8.5.0
+Accept: application/json</textarea>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-xs text-slate-400" for="simIp">Client IP ($remote_addr)</label>
+              <input id="simIp" class="mono mt-1 w-full bg-slate-800 border border-slate-700 rounded px-2 py-1" value="203.0.113.10">
+            </div>
+            <div>
+              <label class="text-xs text-slate-400" for="simPort">Override port</label>
+              <input id="simPort" class="mono mt-1 w-full bg-slate-800 border border-slate-700 rounded px-2 py-1" placeholder="from URL">
+            </div>
+          </div>
+          <div>
+            <label class="text-xs text-slate-400" for="simFs">Files that exist on disk (for try_files / -f / index), one absolute path per line; end directories with /</label>
+            <textarea id="simFs" rows="5" spellcheck="false" class="mono mt-1 w-full bg-slate-800 border border-slate-700 rounded p-2 text-[12px]"></textarea>
+          </div>
+          <button id="simRun" class="w-full py-2 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">Simulate request</button>
+          <p class="text-[11px] text-slate-500 leading-relaxed">Server selection follows listen port, then server_name (exact → longest leading wildcard → longest trailing wildcard → first matching regex → default_server). Location selection follows nginx's algorithm: exact <span class="mono">=</span>, longest prefix (stopping at <span class="mono">^~</span>), nested locations, then regexes <span class="mono">~</span>/<span class="mono">~*</span> in config order, falling back to the longest prefix.</p>
+        </div>
+        <div class="flex-1 overflow-auto scroll-thin p-4" id="simOut">
+          <div class="text-slate-500">Enter a URL and press <b>Simulate request</b>.</div>
+        </div>
+      </section>
+
+      <!-- Linter -->
+      <section id="tab-linter" class="tab hidden flex-1 flex flex-col min-h-0">
+        <div class="flex items-center gap-2 px-4 py-2 border-b border-slate-800 text-xs">
+          <span class="text-slate-400">Show:</span>
+          <label class="flex items-center gap-1"><input type="checkbox" class="lintFilter" value="error" checked> <span class="px-1.5 rounded sev-error">Error</span></label>
+          <label class="flex items-center gap-1"><input type="checkbox" class="lintFilter" value="warning" checked> <span class="px-1.5 rounded sev-warning">Warning</span></label>
+          <label class="flex items-center gap-1"><input type="checkbox" class="lintFilter" value="info" checked> <span class="px-1.5 rounded sev-info">Info</span></label>
+          <span id="lintSummary" class="ml-auto text-slate-400"></span>
+        </div>
+        <div id="lintList" class="flex-1 overflow-auto scroll-thin p-4 space-y-2"></div>
+      </section>
+
+      <!-- Export -->
+      <section id="tab-export" class="tab hidden flex-1 flex flex-col min-h-0">
+        <div class="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-slate-800 text-xs">
+          <span class="text-slate-400">Format:</span>
+          <label class="flex items-center gap-1"><input type="radio" name="expFmt" value="conf" checked> Formatted nginx.conf</label>
+          <label class="flex items-center gap-1"><input type="radio" name="expFmt" value="md"> Markdown docs</label>
+          <label class="flex items-center gap-1"><input type="radio" name="expFmt" value="json"> JSON AST</label>
+          <label class="flex items-center gap-1 ml-4"><input id="expInline" type="checkbox"> inline includes</label>
+          <label class="flex items-center gap-1"><input id="expComments" type="checkbox" checked> keep comments</label>
+          <div class="ml-auto flex gap-2">
+            <button id="expCopy" class="px-3 py-1 rounded bg-slate-800 border border-slate-700 hover:bg-slate-700">Copy</button>
+            <button id="expDownload" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white">Download</button>
+          </div>
+        </div>
+        <textarea id="expOut" readonly spellcheck="false" class="mono flex-1 m-3 bg-slate-950 border border-slate-800 rounded p-3 text-[12px] leading-[1.5] scroll-thin resize-none"></textarea>
+      </section>
+    </main>
+  </div>
+</div>
+<div id="tip" class="bg-slate-800 border border-slate-600 rounded shadow-2xl p-2 text-xs text-slate-200"></div>
+<div id="toast" class="hidden fixed bottom-4 right-4 z-50 bg-slate-800 border border-slate-600 rounded px-3 py-2 text-sm shadow-xl"></div>
+<script>
+'use strict';
